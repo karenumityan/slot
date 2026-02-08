@@ -1,0 +1,621 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>6x5 Slot (No Backend)</title>
+  <style>
+    :root{
+      --bg:#0b0b14;
+      --panel:#121226;
+      --panel2:#0f1022;
+      --text:#e9e9ff;
+      --muted:#a6a6c7;
+      --accent:#6ee7ff;
+      --good:#33ff99;
+      --bad:#ff4d6d;
+      --cell:88px;
+      --gap:10px;
+      --radius:16px;
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: radial-gradient(1200px 600px at 50% 0%, #1a1a33 0%, var(--bg) 55%, #05050a 100%);
+      color:var(--text);
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+    }
+    .app{
+      width:min(1100px, 100%);
+      display:grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap:16px;
+    }
+    @media (max-width: 980px){
+      .app{grid-template-columns:1fr}
+    }
+    .card{
+      background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    .header{
+      padding:14px 16px;
+      background: linear-gradient(90deg, rgba(110,231,255,.14), rgba(255,255,255,0));
+      border-bottom:1px solid rgba(255,255,255,.08);
+      display:flex; align-items:center; justify-content:space-between;
+      gap:12px;
+    }
+    .title{
+      font-weight:700;
+      letter-spacing:.2px;
+    }
+    .sub{
+      font-size:12px; color:var(--muted);
+      margin-top:2px;
+    }
+    .controls{
+      display:flex; gap:10px; flex-wrap:wrap;
+      align-items:center;
+    }
+    button{
+      border:0;
+      background: linear-gradient(180deg, rgba(110,231,255,.25), rgba(110,231,255,.15));
+      color:var(--text);
+      padding:10px 14px;
+      border-radius: 12px;
+      cursor:pointer;
+      font-weight:600;
+      letter-spacing:.2px;
+      transition:.15s transform, .15s filter;
+      user-select:none;
+    }
+    button:hover{filter:brightness(1.08)}
+    button:active{transform:translateY(1px)}
+    button[disabled]{
+      cursor:not-allowed;
+      opacity:.55;
+      filter:saturate(.6);
+    }
+    .btn-ghost{
+      background: rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.10);
+    }
+    .row{
+      display:flex; gap:10px; align-items:center;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:12px;
+      padding:8px 10px;
+      color:var(--muted);
+      font-size:13px;
+    }
+    .row input{
+      width:90px;
+      background: transparent;
+      border:0;
+      outline:none;
+      color:var(--text);
+      font-weight:700;
+      font-size:14px;
+      text-align:right;
+    }
+
+    /* Slot grid */
+    .slot-wrap{
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      gap:14px;
+    }
+    .machine{
+      background: linear-gradient(180deg, rgba(255,255,255,.03), rgba(0,0,0,.12));
+      border:1px solid rgba(255,255,255,.10);
+      border-radius: 18px;
+      padding:14px;
+      position:relative;
+      overflow:hidden;
+    }
+    .machine:before{
+      content:"";
+      position:absolute;
+      inset:-2px;
+      background: radial-gradient(500px 220px at 50% 0%, rgba(110,231,255,.15), transparent 60%);
+      pointer-events:none;
+    }
+    .grid{
+      display:grid;
+      grid-template-columns: repeat(6, var(--cell));
+      gap: var(--gap);
+      justify-content:center;
+      padding:10px 6px 6px;
+    }
+    @media (max-width: 720px){
+      :root{--cell:64px; --gap:8px}
+    }
+    .cell{
+      width:var(--cell);
+      height:var(--cell);
+      border-radius: 14px;
+      background: rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.10);
+      position:relative;
+      overflow:hidden;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
+    }
+    .cell .symbol{
+      font-size:42px;
+      filter: drop-shadow(0 6px 10px rgba(0,0,0,.35));
+      transition: transform .2s ease, opacity .2s ease;
+      opacity:1;
+    }
+    .spinning .cell .symbol{
+      opacity:.2;
+      transform: translateY(-16px) scale(.98);
+    }
+
+    /* reel effect: flicker text during spin */
+    .ticker{
+      position:absolute;
+      inset:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-weight:900;
+      font-size:14px;
+      letter-spacing:.6px;
+      color:rgba(233,233,255,.18);
+      pointer-events:none;
+      opacity:0;
+      transition:opacity .2s ease;
+    }
+    .spinning .ticker{opacity:1}
+
+    .status{
+      display:grid;
+      grid-template-columns:1fr 1fr 1fr;
+      gap:10px;
+    }
+    @media (max-width: 520px){ .status{grid-template-columns:1fr} }
+    .stat{
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:10px 12px;
+    }
+    .stat .k{font-size:12px; color:var(--muted)}
+    .stat .v{font-size:18px; font-weight:800; margin-top:2px}
+
+    /* Right side: rules/paytable */
+    .side{
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .hint{
+      color:var(--muted);
+      font-size:13px;
+      line-height:1.45;
+    }
+    .paytable{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .payrow{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+      background: rgba(255,255,255,.04);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:10px 12px;
+    }
+    .payrow .left{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      min-width: 140px;
+    }
+    .badge{
+      width:38px; height:38px;
+      border-radius:12px;
+      background: rgba(255,255,255,.06);
+      border:1px solid rgba(255,255,255,.10);
+      display:flex; align-items:center; justify-content:center;
+      font-size:22px;
+    }
+    .name{
+      font-weight:800;
+      font-size:13px;
+    }
+    .tiers{
+      font-size:12px;
+      color:var(--muted);
+      line-height:1.45;
+      text-align:right;
+      white-space:nowrap;
+    }
+    .log{
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size:12px;
+      color:rgba(233,233,255,.80);
+      background: rgba(0,0,0,.25);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:10px 12px;
+      min-height:74px;
+      white-space:pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="header">
+        <div>
+          <div class="title">Candy-Style Slot • 6×5 • Pay Anywhere</div>
+          <div class="sub">No backend. Locked reels. Spin animation. Count symbols → payout tiers.</div>
+        </div>
+        <div class="controls">
+          <div class="row" title="Bet per spin (demo)">
+            Bet <input id="bet" type="number" value="1" min="0.1" step="0.1" />
+          </div>
+          <button id="spinBtn">SPIN</button>
+          <button id="autoBtn" class="btn-ghost">AUTO (10)</button>
+          <button id="resetBtn" class="btn-ghost">RESET</button>
+        </div>
+      </div>
+
+      <div class="slot-wrap">
+        <div class="machine" id="machine">
+          <div class="grid" id="grid"></div>
+        </div>
+
+        <div class="status">
+          <div class="stat">
+            <div class="k">Balance</div>
+            <div class="v" id="balance">$100.00</div>
+          </div>
+          <div class="stat">
+            <div class="k">Last Win</div>
+            <div class="v" id="lastWin">$0.00</div>
+          </div>
+          <div class="stat">
+            <div class="k">Total Spins</div>
+            <div class="v" id="spins">0</div>
+          </div>
+        </div>
+
+        <div class="log" id="log">Ready.</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="header">
+        <div>
+          <div class="title">Rules & Paytable (Demo)</div>
+          <div class="sub">Payout = tierValue × bet. Scatter pays anywhere.</div>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="hint">
+          <b>Rule:</b> “Pay anywhere on screen”. After the spin, we count how many of each symbol appear in the <b>30 visible cells</b>.
+          If a symbol count meets a tier threshold, you get that payout. Multiple symbols can pay in the same spin (stacked wins).
+        </div>
+
+        <div class="paytable" id="paytable"></div>
+
+        <div class="hint">
+          <b>Locked data:</b> each reel has a predefined strip; a spin picks 5 consecutive symbols from each strip (wrap-around).
+          This behaves like real reels but still pure frontend.
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // -----------------------------
+  // SYMBOLS (10 total)
+  // 8 regular + Wild + Scatter
+  // Replace emojis with your PNGs later.
+  // -----------------------------
+  const SYMBOLS = [
+    { id:"HEART",   label:"Heart",   icon:"❤️" },
+    { id:"PURPLE",  label:"Purple",  icon:"🟪" },
+    { id:"GREEN",   label:"Green",   icon:"🟩" },
+    { id:"BLUE",    label:"Blue",    icon:"🟦" },
+    { id:"APPLE",   label:"Apple",   icon:"🍎" },
+    { id:"PLUM",    label:"Plum",    icon:"🍑" }, // change to plum image later
+    { id:"MELON",   label:"Melon",   icon:"🍈" },
+    { id:"GRAPES",  label:"Grapes",  icon:"🍇" },
+    { id:"WILD",    label:"Wild",    icon:"🌀", isWild:true },
+    { id:"SCATTER", label:"Scatter", icon:"🍭", isScatter:true }
+  ];
+
+  // -----------------------------------
+  // PAYTABLE (like your screenshot tiers)
+  // counts anywhere on screen (30 cells)
+  // You can tune numbers anytime.
+  // -----------------------------------
+  // tiers: minimum count -> payout (per 1x bet)
+  const PAY = {
+    HEART:   [[8,20],[10,50],[12,100]],
+    PURPLE:  [[8,5],[10,20],[12,50]],
+    GREEN:   [[8,4],[10,10],[12,30]],
+    BLUE:    [[8,3],[10,4],[12,24]],
+    APPLE:   [[8,2],[10,3],[12,20]],
+    PLUM:    [[8,1.6],[10,2.4],[12,16]],
+    MELON:   [[8,1],[10,2],[12,10]],
+    GRAPES:  [[8,0.8],[10,1.8],[12,8]],
+    WILD:    [[4,6],[5,10],[6,200]],      // demo wild pays
+    SCATTER: [[3,2],[4,10],[5,50],[6,200]] // demo scatter pays
+  };
+
+  // -----------------------------------
+  // LOCKED REEL STRIPS (6 reels)
+  // Each reel is an array of symbol ids.
+  // A spin chooses a random start index and takes 5 visible.
+  // (Wrap-around)
+  // -----------------------------------
+  // More common symbols appear more frequently -> higher hit rate.
+  const R1 = ["APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","HEART","APPLE","GRAPES","MELON","PURPLE","PLUM","SCATTER","APPLE","GRAPES","MELON","BLUE","GREEN","WILD","APPLE","GRAPES","MELON"];
+  const R2 = ["GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","HEART","PURPLE","APPLE","GRAPES","MELON","BLUE","SCATTER","GREEN","PLUM","PURPLE","APPLE","WILD","GRAPES","MELON","BLUE","GREEN"];
+  const R3 = ["MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","HEART","APPLE","GRAPES","MELON","BLUE","GREEN","SCATTER","PLUM","PURPLE","APPLE","WILD","GRAPES","MELON","BLUE","GREEN","PLUM"];
+  const R4 = ["BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","HEART","GRAPES","MELON","BLUE","GREEN","SCATTER","PLUM","PURPLE","APPLE","GRAPES","MELON","WILD","BLUE","GREEN","PLUM","PURPLE"];
+  const R5 = ["GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","HEART","MELON","BLUE","GREEN","SCATTER","PLUM","PURPLE","APPLE","GRAPES","MELON","WILD","BLUE","GREEN","PLUM","PURPLE","APPLE"];
+  const R6 = ["PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","GREEN","PLUM","PURPLE","APPLE","GRAPES","MELON","HEART","BLUE","GREEN","SCATTER","PLUM","PURPLE","APPLE","GRAPES","MELON","BLUE","WILD","GREEN","PLUM","PURPLE","APPLE","GRAPES"];
+  const REELS = [R1,R2,R3,R4,R5,R6];
+
+  // UI refs
+  const gridEl = document.getElementById("grid");
+  const machineEl = document.getElementById("machine");
+  const spinBtn = document.getElementById("spinBtn");
+  const autoBtn = document.getElementById("autoBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const betEl = document.getElementById("bet");
+  const balanceEl = document.getElementById("balance");
+  const lastWinEl = document.getElementById("lastWin");
+  const spinsEl = document.getElementById("spins");
+  const logEl = document.getElementById("log");
+  const paytableEl = document.getElementById("paytable");
+
+  // State
+  let balance = 100.00;
+  let spins = 0;
+  let isSpinning = false;
+
+  // Build paytable UI
+  function renderPaytable(){
+    paytableEl.innerHTML = "";
+    for (const s of SYMBOLS){
+      const tiers = PAY[s.id];
+      const div = document.createElement("div");
+      div.className = "payrow";
+      div.innerHTML = `
+        <div class="left">
+          <div class="badge">${s.icon}</div>
+          <div>
+            <div class="name">${s.label}${s.isWild ? " (W)" : s.isScatter ? " (S)" : ""}</div>
+            <div class="hint" style="margin:0;color:rgba(233,233,255,.55);font-size:12px">
+              Pays by total count
+            </div>
+          </div>
+        </div>
+        <div class="tiers">${tiers.map(t => `${t[0]}+ → ${money(t[1])}`).join("<br>")}</div>
+      `;
+      paytableEl.appendChild(div);
+    }
+  }
+
+  // Build initial grid 6x5
+  const ROWS = 5, COLS = 6;
+  const cells = [];
+  function buildGrid(){
+    gridEl.innerHTML = "";
+    cells.length = 0;
+    for (let r=0; r<ROWS; r++){
+      for (let c=0; c<COLS; c++){
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        const sym = document.createElement("div");
+        sym.className = "symbol";
+        sym.textContent = "❔";
+        const ticker = document.createElement("div");
+        ticker.className = "ticker";
+        ticker.textContent = "SPIN";
+        cell.appendChild(sym);
+        cell.appendChild(ticker);
+        gridEl.appendChild(cell);
+        cells.push({ cell, symEl: sym, tickerEl: ticker, value:null });
+      }
+    }
+  }
+
+  function money(x){
+    return "$" + Number(x).toFixed(2);
+  }
+  function setStatus(lastWin=0){
+    balanceEl.textContent = money(balance);
+    lastWinEl.textContent = money(lastWin);
+    spinsEl.textContent = String(spins);
+  }
+
+  // Random int [0..n-1]
+  const rnd = (n) => Math.floor(Math.random()*n);
+
+  // Get 5 visible symbols from a reel strip starting at idx (wrap)
+  function reelWindow(strip, startIdx, len=ROWS){
+    const out = [];
+    for (let i=0; i<len; i++){
+      out.push(strip[(startIdx + i) % strip.length]);
+    }
+    return out;
+  }
+
+  // Produce a full 6x5 result from locked reels
+  function spinResult(){
+    // for each column pick random start index
+    const columns = [];
+    for (let c=0; c<COLS; c++){
+      const strip = REELS[c];
+      const start = rnd(strip.length);
+      columns.push(reelWindow(strip, start, ROWS));
+    }
+    // Convert to row-major grid (rows top->bottom)
+    const result = [];
+    for (let r=0; r<ROWS; r++){
+      for (let c=0; c<COLS; c++){
+        result.push(columns[c][r]);
+      }
+    }
+    return result; // length 30, matches cells[]
+  }
+
+  // Evaluate "pay anywhere" based on counts
+  function evaluate(resultIds, bet){
+    const counts = {};
+    for (const id of resultIds) counts[id] = (counts[id]||0)+1;
+
+    const wins = [];
+    let total = 0;
+
+    for (const [id, count] of Object.entries(counts)){
+      const tiers = PAY[id];
+      if (!tiers) continue;
+
+      // pick best matching tier (highest threshold met)
+      let best = null;
+      for (const [minCount, payout] of tiers){
+        if (count >= minCount) best = {minCount, payout};
+      }
+      if (best){
+        const amount = best.payout * bet;
+        total += amount;
+        wins.push({ id, count, min: best.minCount, payout: best.payout, amount });
+      }
+    }
+
+    // Sort by amount desc for nicer log
+    wins.sort((a,b)=> b.amount - a.amount);
+    return { total, wins, counts };
+  }
+
+  // Animate spin: flicker for ~900ms then settle
+  async function doSpin(){
+    if (isSpinning) return;
+    const bet = Math.max(0.1, Number(betEl.value || 1));
+    if (balance < bet){
+      logEl.textContent = "Not enough balance.";
+      return;
+    }
+
+    isSpinning = true;
+    spinBtn.disabled = true;
+    autoBtn.disabled = true;
+
+    // deduct bet
+    balance = +(balance - bet).toFixed(2);
+
+    machineEl.classList.add("spinning");
+
+    // during spin, rapidly swap random symbols for effect
+    const start = performance.now();
+    const duration = 900;
+    while (performance.now() - start < duration){
+      for (let i=0; i<cells.length; i++){
+        const s = SYMBOLS[rnd(SYMBOLS.length)];
+        cells[i].symEl.textContent = s.icon;
+      }
+      await sleep(60);
+    }
+
+    // settle to real result
+    const result = spinResult();
+    for (let i=0; i<cells.length; i++){
+      const symId = result[i];
+      const sym = SYMBOLS.find(x=>x.id===symId);
+      cells[i].value = symId;
+      cells[i].symEl.textContent = sym ? sym.icon : "❔";
+    }
+
+    machineEl.classList.remove("spinning");
+
+    spins++;
+    const { total, wins } = evaluate(result, bet);
+
+    balance = +(balance + total).toFixed(2);
+    setStatus(total);
+
+    if (wins.length === 0){
+      logEl.textContent =
+        `Spin #${spins} | Bet ${money(bet)} | Win ${money(0)}\n` +
+        `No winning counts this spin.`;
+    } else {
+      logEl.textContent =
+        `Spin #${spins} | Bet ${money(bet)} | Win ${money(total)}\n` +
+        wins.map(w=>{
+          const sym = SYMBOLS.find(x=>x.id===w.id);
+          return `${sym?.icon ?? w.id} ${w.id}: count=${w.count} (tier ${w.min}+) → ${money(w.amount)}`;
+        }).join("\n");
+    }
+
+    isSpinning = false;
+    spinBtn.disabled = false;
+    autoBtn.disabled = false;
+  }
+
+  function sleep(ms){ return new Promise(res=>setTimeout(res, ms)); }
+
+  async function doAuto(times=10){
+    if (isSpinning) return;
+    for (let i=0; i<times; i++){
+      await doSpin();
+      await sleep(250);
+      if (balance < Math.max(0.1, Number(betEl.value||1))) break;
+    }
+  }
+
+  function reset(){
+    balance = 100.00;
+    spins = 0;
+    setStatus(0);
+    logEl.textContent = "Ready.";
+    // render a starting random grid
+    const r = spinResult();
+    for (let i=0;i<cells.length;i++){
+      const symId = r[i];
+      const sym = SYMBOLS.find(x=>x.id===symId);
+      cells[i].value = symId;
+      cells[i].symEl.textContent = sym?.icon ?? "❔";
+    }
+  }
+
+  // Events
+  spinBtn.addEventListener("click", doSpin);
+  autoBtn.addEventListener("click", ()=>doAuto(10));
+  resetBtn.addEventListener("click", reset);
+
+  // Init
+  renderPaytable();
+  buildGrid();
+  reset();
+})();
+</script>
+</body>
+</html>
